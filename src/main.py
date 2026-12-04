@@ -1,9 +1,12 @@
-from fastapi import FastAPI,HTTPException, Query, status
+from fastapi import Depends, FastAPI,HTTPException, Query
+from src.auth.routes import router as auth_router
+from src.auth.security import get_current_user, require_admin
 from pydantic import BaseModel,Field
 from typing import List
 
 
 app = FastAPI()
+app.include_router(auth_router)
 
 class Book(BaseModel):
     book_title:str = Field(min_length =1, max_length=200)
@@ -53,7 +56,8 @@ async def get_book(book_id: int):
 
 # ------------------ add a new book --------------------------#   
 
-@app.post("/books", response_model=BookStore, status_code=201)
+@app.post("/books", response_model=BookStore, status_code=201,
+          dependencies=[Depends(get_current_user)])
 async def add_book(book: Book):
     global next_id
     new_book = BookStore(id = next_id , **book.model_dump())
@@ -62,8 +66,8 @@ async def add_book(book: Book):
     return new_book
 
 #------------------ update/ replace a book -------------------#
-
-@app.put("/books/{book_id}", response_model = BookStore)
+@app.put("/books/{book_id}", response_model=BookStore,
+         dependencies=[Depends(require_admin)])
 async def update_book(book_id:int, updated_book : Book):
     index = find_book(book_id)
     books[index]= BookStore(id=book_id, **updated_book.model_dump())
@@ -72,8 +76,8 @@ async def update_book(book_id:int, updated_book : Book):
 
 #--------------------- delete a book ------------------------# 
 
-
-@app.delete("/books/{book_id}", status_code = 204)
+@app.delete("/books/{book_id}", status_code=204,
+            dependencies=[Depends(require_admin)])
 async def delete_book(book_id : int):
     books.pop(find_book(book_id))
     
