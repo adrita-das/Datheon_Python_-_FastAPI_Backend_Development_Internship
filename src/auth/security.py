@@ -19,6 +19,9 @@ if not secret_key:
 algorithm = "HS256"
 access_token_expire_minutes = int(os.getenv('ACCESS_TOKEN_EXPIRE_MINUTES', 30))
 
+admin_username = os.getenv("ADMIN_USERNAME", "admin1")
+admin_password = os.getenv("ADMIN_PASSWORD", "admin1234")
+
 users: dict[str,UserDB] = {}
 
 
@@ -71,3 +74,10 @@ async def require_admin(user: Annotated[UserDB, Depends(get_current_user)]) -> U
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
+
+users[admin_username] = UserDB(
+    id=0,
+    username=admin_username,
+    role="admin",
+    hashed_pwd=hash_pwd(admin_password),
+)

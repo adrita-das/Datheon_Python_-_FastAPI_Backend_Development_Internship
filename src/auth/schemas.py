@@ -39,5 +39,3 @@ class Token(BaseModel):
     access_token: str
     token_type: str     
     
-# users: dict[str,UserDB] = {}
-# next_user_id =1  
