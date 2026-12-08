@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MAX_BCRYPT_PASSWORD_BYTES = 72
 
@@ -27,6 +27,8 @@ class UserCreate(BaseModel):
         return password
     
 class UserOut(BaseModel):
+    
+    model_config = ConfigDict(from_attributes= True)
     id : int
     username: str
     role:Literal['user' , 'admin']   

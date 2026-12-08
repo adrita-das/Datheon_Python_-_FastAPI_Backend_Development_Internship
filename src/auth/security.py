@@ -6,7 +6,11 @@ from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from src.auth.schemas import UserDB
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from src.database import SessionLocal, get_db
+# from src.auth.schemas import UserDB
+from src.models import User
 
 
 #----------- load secrets -----------#
@@ -21,9 +25,6 @@ access_token_expire_minutes = int(os.getenv('ACCESS_TOKEN_EXPIRE_MINUTES', 30))
 
 admin_username = os.getenv("ADMIN_USERNAME", "admin1")
 admin_password = os.getenv("ADMIN_PASSWORD", "admin1234")
-
-users: dict[str,UserDB] = {}
-
 
 #------------------ password hash -------------------#
 
@@ -48,7 +49,10 @@ def create_access_token(username : str, role :str ) -> str:
 
 # ------------- dependency ----------------#
 
-async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> UserDB:
+async def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+)-> User:
     credentials_error = HTTPException(
         status_code=401,
         detail= 'Invalid or expired token',
@@ -64,20 +68,21 @@ async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> Use
     
     if username is None:
         raise credentials_error
-    user = users.get(username)
     
+    result = await db.execute(select(User).where(User.username == username))
+    user = result.scalar_one_or_none()
     if user is None:
         raise credentials_error
     return user
 
-async def require_admin(user: Annotated[UserDB, Depends(get_current_user)]) -> UserDB:
+async def require_admin(user: Annotated[User, Depends(get_current_user)]) -> User:
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
-users[admin_username] = UserDB(
-    id=0,
-    username=admin_username,
-    role="admin",
-    hashed_pwd=hash_pwd(admin_password),
-)
+async def seed_admin() -> None:
+    async with SessionLocal() as db:
+        result = await db.execute(select(User).where(User.username == admin_username))
+        if result.scalar_one_or_none() is None:
+            db.add(User(username = admin_username, hashed_pwd = hash_pwd(admin_password))),
+            await db.commit()

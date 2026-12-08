@@ -1,11 +1,20 @@
 from fastapi import Depends, FastAPI,HTTPException, Query
 from src.auth.routes import router as auth_router
-from src.auth.security import get_current_user, require_admin
+from src.auth.security import get_current_user, require_admin, seed_admin
 from pydantic import BaseModel,Field
 from typing import List
+from contextlib import asynccontextmanager
+from src.database import Base, engine
+import src.models
 
-
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    await seed_admin()
+    yield
+        
+app = FastAPI(lifespan= lifespan)
 app.include_router(auth_router)
 
 class Book(BaseModel):
