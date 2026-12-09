@@ -84,5 +84,5 @@ async def seed_admin() -> None:
     async with SessionLocal() as db:
         result = await db.execute(select(User).where(User.username == admin_username))
         if result.scalar_one_or_none() is None:
-            db.add(User(username = admin_username, hashed_pwd = hash_pwd(admin_password))),
+            db.add(User(username=admin_username, hashed_pwd=hash_pwd(admin_password), role="admin"))
             await db.commit()
