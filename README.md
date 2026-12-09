@@ -1,34 +1,56 @@
 # Datheon: Python + FastAPI Backend Development Internship
 
+A bookstore REST API built in four stages. Each stage is tagged in Git (see "Reviewing each task").
+
 ## Setup
 
     python3 -m venv venv
     source venv/bin/activate
     pip install -r requirements.txt
 
-## Run
+
+`requirements.txt` has everything below. To install by task instead:
+
+| Task | Packages |
+|------|----------|
+| 1. Bookstore CRUD | `pip install fastapi uvicorn pytest httpx` |
+| 2. JWT auth and RBAC | `pip install "python-jose[cryptography]" "passlib[bcrypt]" bcrypt==4.0.1 python-multipart python-dotenv` |
+| 3. SQLAlchemy and SQLite | `pip install sqlalchemy aiosqlite greenlet` |
+| 4. Background tasks and Docker | `pip install slowapi` (added in Task 4) |
+
+Notes:
+- `bcrypt==4.0.1` is pinned because newer bcrypt versions break `passlib`.
+- `python-multipart` is needed for the login form.
+- `aiosqlite` is the async SQLite driver, and `greenlet` is required by async SQLAlchemy.
+    
+
+Create a `.env` file in the project root (see "Configuration"), then run:
 
     uvicorn src.main:app --reload
 
 Interactive docs: http://127.0.0.1:8000/docs
 
-## Authentication setup
+## Configuration
 
-Create a `.env` file in the project root before starting the app:
+Create a `.env` file in the project root:
 
     SECRET_KEY=replace-with-a-long-random-secret
+    ACCESS_TOKEN_EXPIRE_MINUTES=30
     ADMIN_USERNAME=admin
     ADMIN_PASSWORD=ChangeMe123!
+    DATABASE_URL=sqlite+aiosqlite:///./app.db
 
-Replace the example secret and password with your own values. The admin username
-and password must satisfy the same validation rules as signup (username: 3–10
-characters; password: 8–20 characters). The app creates this admin on startup;
-public registrations always receive the `user` role. `.env` is ignored by Git.
+Generate a secret key with:
 
-Users and books are stored in memory, so they reset when the app restarts. The
-configured admin is recreated from `.env` each time.
+    python -c "import secrets; print(secrets.token_hex(32))"
 
-## Task 1 endpoints
+Notes:
+- Replace the example secret and password with your own values.
+- The admin user is created at startup if it does not exist. Public registrations always receive the `user` role.
+- `DATABASE_URL` is optional. It defaults to a local SQLite file named `app.db`.
+- `.env` and `app.db` are ignored by Git.
+
+## Task 1: Bookstore CRUD API
 
 | Method | Path | Description | Success |
 |--------|------|-------------|---------|
@@ -53,17 +75,33 @@ Passwords are hashed with bcrypt. Login returns a signed JWT (HS256) that expire
 | PUT | /books/{id} | admin only | Update a book |
 | DELETE | /books/{id} | admin only | Delete a book |
 
-Errors: `401` for a missing or invalid token, `403` when the role is not allowed.
+Errors: 401 for a missing or invalid token, 403 when the role is not allowed.
 
-### Environment variables
+In the docs page, use the Authorize button to log in. Swagger then sends the token with every request.
 
-Copy `.env.example` to `.env` and set:
+## Task 3: Database persistence (SQLAlchemy + SQLite)
 
-    SECRET_KEY=<long random string>
-    ACCESS_TOKEN_EXPIRE_MINUTES=30
-    ADMIN_USERNAME=admin1
-    ADMIN_PASSWORD=<your password>
+Users and books are stored in SQLite through async SQLAlchemy (`aiosqlite`). Data survives server restarts. Tables are created automatically at startup.
 
-The admin user is created at startup from these values. Generate a key with:
+Relationship: one user owns many books.
 
-    python -c "import secrets; print(secrets.token_hex(32))"
+    users (id, username, hashed_pwd, role)
+    books (id, book_title, quantity, price, owner_id -> users.id)
+
+- Each book records the user who added it (`owner_id`).
+- `GET /books/{id}` returns the book together with its owner (a relational join).
+- Each request gets its own database session through the `get_db` dependency.
+
+Project layout:
+
+    src/
+      main.py        app, startup (create tables, seed admin), book routes
+      database.py    async engine, session factory, get_db
+      models.py      User and Book tables
+      schemas.py     book request and response shapes
+      auth/
+        schemas.py   user request and response shapes
+        security.py  hashing, JWT, current-user and admin dependencies
+        routes.py    /register, /login, /users/me
+
+
