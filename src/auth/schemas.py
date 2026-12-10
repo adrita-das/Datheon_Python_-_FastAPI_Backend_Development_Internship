@@ -39,5 +39,29 @@ class UserDB(UserOut):
 
 class Token(BaseModel):
     access_token: str
-    token_type: str     
+    token_type: str    
+    
+    
+class BookCreate(BaseModel):
+    book_title: str = Field(min_length=1, max_length=200)
+    quantity: int = Field(ge=0, le=1000)
+    price: float = Field(gt=0)
+
+
+class OwnerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+
+
+class BookOut(BookCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    owner_id: int
+
+
+class BookDetail(BookOut):
+    owner: OwnerOut     
     
