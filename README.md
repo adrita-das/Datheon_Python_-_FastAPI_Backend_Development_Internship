@@ -98,9 +98,8 @@ Project layout:
       main.py        app, startup (create tables, seed admin), book routes
       database.py    async engine, session factory, get_db
       models.py      User and Book tables
-      schemas.py     book request and response shapes
       auth/
-        schemas.py   user request and response shapes
+        schemas.py   user and book request-response shapes
         security.py  hashing, JWT, current-user and admin dependencies
         routes.py    /register, /login, /users/me
 
