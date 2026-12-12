@@ -1,16 +1,16 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
-
 from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-
 from src.auth.routes import router as auth_router
 from src.auth.security import get_current_user, require_admin, seed_admin
 from src.database import Base, engine, get_db
 from src.models import Book, User
 from src.auth.schemas import BookCreate, BookOut, BookDetail
+from fastapi import BackgroundTasks
+from src.notify import notify_new_book
 
 
 @asynccontextmanager
@@ -65,11 +65,13 @@ async def add_book(
     data: BookCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
+    background_task : BackgroundTasks,
 ):
     book = Book(**data.model_dump(), owner_id=current_user.id)
     db.add(book)
     await db.commit()
     await db.refresh(book)
+    background_task.add_task(notify_new_book, book.book_title, current_user.username)
     return book
 
 
