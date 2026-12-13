@@ -4,6 +4,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import Request
+from src.limit import limiter
 
 from src.auth.schemas import Token, UserCreate, UserOut, password_within_bcrypt_limit
 from src.auth.security import (
@@ -21,7 +23,8 @@ router = APIRouter(tags=["auth"])
 
 
 @router.post("/register", response_model=UserOut, status_code=201)
-async def register(data: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
+@limiter.limit("10/minute")
+async def register(request: Request, data: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
     result = await db.execute(select(User). where(User.username == data.username))
     if result.scalar_one_or_none() is not None:
         raise HTTPException(status_code=400, detail="Username already taken")
@@ -37,7 +40,9 @@ async def register(data: UserCreate, db: Annotated[AsyncSession, Depends(get_db)
     return user
 
 @router.post("/login", response_model=Token)
+@limiter.limit("5/minute")
 async def login(
+    request: Request,
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):

@@ -11,6 +11,10 @@ from src.models import Book, User
 from src.auth.schemas import BookCreate, BookOut, BookDetail
 from fastapi import BackgroundTasks
 from src.notify import notify_new_book
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
+from src.limit import limiter
 
 
 @asynccontextmanager
@@ -23,6 +27,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
+
+
+async def rate_limit_handler(request: Request , exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code = 429,
+        content={"detail": "Too many requests. Please try again later."},
+    )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
 
 async def get_book_or_404(db: AsyncSession, book_id: int) -> Book:
