@@ -1,0 +1,8 @@
+venv/
+.env
+app.db
+.git
+.gitignore
+__pycache__/
+*.pyc
+README.md
