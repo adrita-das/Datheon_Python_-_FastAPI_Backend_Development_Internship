@@ -16,7 +16,7 @@ A bookstore REST API built in four stages. Each stage is tagged in Git (see "Rev
 | 1. Bookstore CRUD | `pip install fastapi uvicorn pytest httpx` |
 | 2. JWT auth and RBAC | `pip install "python-jose[cryptography]" "passlib[bcrypt]" bcrypt==4.0.1 python-multipart python-dotenv` |
 | 3. SQLAlchemy and SQLite | `pip install sqlalchemy aiosqlite greenlet` |
-| 4. Background tasks and Docker | `pip install slowapi` (added in Task 4) |
+| 4. Background tasks and Docker | `pip install slowapi` |
 
 Notes:
 - `bcrypt==4.0.1` is pinned because newer bcrypt versions break `passlib`.
@@ -92,12 +92,66 @@ Relationship: one user owns many books.
 - `GET /books/{id}` returns the book together with its owner (a relational join).
 - Each request gets its own database session through the `get_db` dependency.
 
+## Task 4: Background tasks, rate limiting and Docker
+
+**Background task.** `POST /books` returns `201` immediately. After the response is sent, FastAPI `BackgroundTasks` runs `notify_new_book` (in `src/notify.py`). It simulates sending a notification, and about 3 seconds later it writes a log line: `Notification sent: book '...' added by ...`.
+
+**Rate limiting.** Implemented with `slowapi`, counted per client IP address (in memory):
+
+| Endpoint | Limit |
+|----------|-------|
+| POST /login | 5 per minute |
+| POST /register | 10 per minute |
+
+Going over the limit returns `429 Too Many Requests`. The counters reset when the server restarts.
+
+**Docker.** The `Dockerfile` is a multi-stage build. The final image contains only the installed packages and the code, and the app runs as a non-root user. The `.env` file is never copied into the image. It is passed in when the container starts. The SQLite file is stored in a Docker volume, so data survives container restarts.
+
+Build the image:
+
+    sudo docker build -t bookstore-api .
+
+Run the container (it needs the `.env` file from the Configuration section):
+
+    sudo docker run --rm -p 8000:8000 --env-file .env \
+      -e DATABASE_URL=sqlite+aiosqlite:////data/app.db \
+      -v bookstore-data:/data bookstore-api
+
+The `-e DATABASE_URL=...` option points the database to the volume folder `/data`. Docs: http://127.0.0.1:8000/docs
+
+Test with curl while the container is running:
+
+    # register and log in
+    curl -X POST http://127.0.0.1:8000/register -H "Content-Type: application/json" \
+      -d '{"username":"docker","password":"password123"}'
+    TOKEN=$(curl -s -X POST http://127.0.0.1:8000/login -d "username=docker&password=password123" \
+      | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+
+    # add a book: 201, then "Notification sent" appears in the container logs
+    curl -X POST http://127.0.0.1:8000/books -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"book_title":"Docker Test","quantity":3,"price":9.5}'
+
+    # rate limit: five 401 responses, then 429
+    for i in 1 2 3 4 5 6 7; do
+      curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8000/login \
+        -d "username=docker&password=wrongpass1"
+    done
+
+To check persistence, stop the container with Ctrl+C, start it again with the same `docker run` command, and call `GET /books`. The books are still there.
+
+
+
 Project layout:
 
+    Dockerfile       multi-stage image for the API
+    .dockerignore    files kept out of the image (.env, venv, app.db)
     src/
       main.py        app, startup (create tables, seed admin), book routes
       database.py    async engine, session factory, get_db
       models.py      User and Book tables
+      notify.py      background notification task
+      limit.py       rate limiter (slowapi)
       auth/
         schemas.py   user and book request-response shapes
         security.py  hashing, JWT, current-user and admin dependencies
